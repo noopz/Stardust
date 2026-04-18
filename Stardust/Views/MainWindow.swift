@@ -16,11 +16,10 @@ struct MainWindow: View {
                 // Content area: file list + sunburst
                 HSplitView {
                     ContentTabView()
-                        .frame(minWidth: 280, idealWidth: 340, maxWidth: 420)
+                        .frame(minWidth: 300, idealWidth: 420)
 
                     sunburstPanel
                         .frame(minWidth: 350)
-                        .layoutPriority(1)
                 }
             }
 

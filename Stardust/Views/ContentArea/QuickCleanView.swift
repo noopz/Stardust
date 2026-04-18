@@ -2,29 +2,13 @@ import SwiftUI
 
 struct QuickCleanView: View {
     @Environment(AppState.self) private var appState
+    @State private var detectionResults: [JunkDetector.Result] = []
+    @State private var expandedCategories: Set<String> = []
+    @State private var isDetecting = false
+    @State private var lastDetectedNodeCount = 0
 
-    /// Groups all matched paths per category and sums their sizes.
-    private var matchedCategories: [(category: JunkCategory, nodeIndex: Int, totalSize: UInt64)] {
-        guard appState.tree.nodeCount > 0, case .completed = appState.scanStatus else { return [] }
-        var results: [(JunkCategory, Int, UInt64)] = []
-        for category in JunkCategories.all() {
-            var bestIndex: Int?
-            var totalSize: UInt64 = 0
-            for path in category.paths {
-                if let index = appState.findNodeIndex(forAbsolutePath: path) {
-                    let size = appState.tree.nodes[index].size
-                    totalSize += size
-                    if bestIndex == nil || size > appState.tree.nodes[bestIndex!].size {
-                        bestIndex = index
-                    }
-                }
-            }
-            if let index = bestIndex, totalSize > 0 {
-                results.append((category, index, totalSize))
-            }
-        }
-        results.sort { $0.2 > $1.2 }
-        return results
+    private var totalReclaimable: UInt64 {
+        detectionResults.reduce(0) { $0 + $1.totalSize }
     }
 
     var body: some View {
@@ -35,9 +19,15 @@ struct QuickCleanView: View {
                     Text("Space Reclaimers")
                         .font(.headline.bold())
                         .foregroundStyle(Theme.textPrimary)
-                    Text("Known locations that accumulate large caches — click to explore")
-                        .font(.caption)
-                        .foregroundStyle(Theme.textSecondary)
+                    if !detectionResults.isEmpty {
+                        Text("\(detectionResults.count) categories · \(ByteFormatter.format(totalReclaimable)) reclaimable")
+                            .font(.caption)
+                            .foregroundStyle(Theme.textSecondary)
+                    } else {
+                        Text("Scans for caches, build artifacts, and stale data across your disk")
+                            .font(.caption)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
                 }
                 Spacer()
             }
@@ -50,13 +40,48 @@ struct QuickCleanView: View {
                 noScanState
             } else if case .scanning = appState.scanStatus {
                 scanningState
-            } else if matchedCategories.isEmpty {
+            } else if isDetecting {
+                detectingState
+            } else if detectionResults.isEmpty {
                 cleanState
             } else {
                 ScrollView {
                     LazyVStack(spacing: 2) {
-                        ForEach(matchedCategories, id: \.category.id) { item in
-                            categoryRow(item.category, nodeIndex: item.nodeIndex, size: item.totalSize)
+                        ForEach(detectionResults, id: \.category.id) { result in
+                            CategorySection(
+                                result: result,
+                                isExpanded: expandedCategories.contains(result.category.id),
+                                onToggleExpand: {
+                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                        if expandedCategories.contains(result.category.id) {
+                                            expandedCategories.remove(result.category.id)
+                                        } else {
+                                            expandedCategories.insert(result.category.id)
+                                            // Orient sunburst to largest instance on expand
+                                            if let idx = result.primaryIndex {
+                                                appState.focusedNodeIndex = idx
+                                            }
+                                        }
+                                    }
+                                },
+                                onFocusSunburst: { nodeIndex in
+                                    appState.focusedNodeIndex = nodeIndex
+                                },
+                                onNavigateToFolder: { path in
+                                    appState.navigateToFolder(absolutePath: path)
+                                },
+                                onSelect: { nodeIndex in
+                                    appState.toggleSelection(nodeIndex)
+                                },
+                                onSelectAll: { indices in
+                                    for idx in indices {
+                                        if !appState.selectedIndices.contains(idx) {
+                                            appState.toggleSelection(idx)
+                                        }
+                                    }
+                                },
+                                selectedIndices: appState.selectedIndices
+                            )
                         }
                     }
                     .padding(8)
@@ -65,16 +90,38 @@ struct QuickCleanView: View {
             }
         }
         .background(Theme.bgElevated)
+        .onChange(of: appState.scanStatus) {
+            runDetection()
+        }
+        .onAppear {
+            runDetection()
+        }
     }
 
-    private func categoryRow(_ category: JunkCategory, nodeIndex: Int, size: UInt64) -> some View {
-        CategoryRowView(category: category, size: size) {
-            withAnimation(.spring(duration: 0.3)) {
-                appState.focusedNodeIndex = nodeIndex
-                appState.selectedTab = .folders
+    private func runDetection() {
+        guard appState.tree.nodeCount > 0, case .completed = appState.scanStatus,
+              let root = appState.currentScanRoot else {
+            detectionResults = []
+            lastDetectedNodeCount = 0
+            return
+        }
+        guard appState.tree.nodeCount != lastDetectedNodeCount else { return }
+
+        isDetecting = true
+        let tree = appState.tree
+        let scanRoot = root
+        Task.detached {
+            let detector = JunkDetector(tree: tree, scanRoot: scanRoot)
+            let results = detector.detect()
+            await MainActor.run {
+                detectionResults = results
+                lastDetectedNodeCount = tree.nodeCount
+                isDetecting = false
             }
         }
     }
+
+    // MARK: - Empty states
 
     private var noScanState: some View {
         VStack(spacing: 12) {
@@ -82,9 +129,22 @@ struct QuickCleanView: View {
             Image(systemName: "externaldrive")
                 .font(.system(size: 40))
                 .foregroundStyle(Theme.textTertiary)
-            Text("Scan a volume to see space reclaimers")
+            Text("Scan a volume to find reclaimable space")
                 .font(.callout)
                 .foregroundStyle(Theme.textTertiary)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var detectingState: some View {
+        VStack(spacing: 12) {
+            Spacer()
+            ProgressView()
+                .controlSize(.large)
+            Text("Analyzing scan results...")
+                .font(.callout)
+                .foregroundStyle(Theme.textSecondary)
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -98,9 +158,6 @@ struct QuickCleanView: View {
             Text("Scan in progress...")
                 .font(.callout)
                 .foregroundStyle(Theme.textSecondary)
-            Text("Space reclaimers will appear when the scan completes")
-                .font(.caption)
-                .foregroundStyle(Theme.textTertiary)
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -112,7 +169,7 @@ struct QuickCleanView: View {
             Image(systemName: "sparkles")
                 .font(.system(size: 40))
                 .foregroundStyle(Theme.accentGreen)
-            Text("No common junk found in this scan")
+            Text("No reclaimable space found")
                 .font(.callout)
                 .foregroundStyle(Theme.textSecondary)
             Spacer()
@@ -121,68 +178,139 @@ struct QuickCleanView: View {
     }
 }
 
-// MARK: - Category Row with hover
+// MARK: - Category Section
 
-private struct CategoryRowView: View {
-    let category: JunkCategory
-    let size: UInt64
-    let action: () -> Void
+private struct CategorySection: View {
+    let result: JunkDetector.Result
+    let isExpanded: Bool
+    let onToggleExpand: () -> Void
+    let onFocusSunburst: (Int) -> Void
+    let onNavigateToFolder: (String) -> Void
+    let onSelect: (Int) -> Void
+    let onSelectAll: ([Int]) -> Void
+    let selectedIndices: Set<Int>
 
     @State private var isHovered = false
 
+    private var allInstanceIndices: [Int] {
+        result.instances.map(\.id)
+    }
+
+    private var allSelected: Bool {
+        !allInstanceIndices.isEmpty && allInstanceIndices.allSatisfy { selectedIndices.contains($0) }
+    }
+
+    private var someSelected: Bool {
+        !allSelected && allInstanceIndices.contains { selectedIndices.contains($0) }
+    }
+
+    private var checkboxIcon: String {
+        if allSelected { return "checkmark.circle.fill" }
+        if someSelected { return "minus.circle.fill" }
+        return "circle"
+    }
+
+    private var checkboxColor: Color {
+        if allSelected { return Theme.accentBlue }
+        if someSelected { return .orange }
+        return Theme.textTertiary
+    }
+
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: category.icon)
-                    .foregroundStyle(Theme.accentBlue)
-                    .frame(width: 24)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        Text(category.name)
-                            .font(.callout.bold())
-                            .foregroundStyle(Theme.textPrimary)
-
-                        if let warning = category.warningMessage {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.orange)
-                                .font(.caption)
-                                .help(warning)
-                        }
+        VStack(spacing: 0) {
+            // Category header
+            HStack(spacing: 10) {
+                // Select-all checkbox — always visible
+                Button {
+                    if allSelected {
+                        for idx in allInstanceIndices { onSelect(idx) }
+                    } else {
+                        onSelectAll(allInstanceIndices)
                     }
-                    Text(category.description)
-                        .font(.caption)
-                        .foregroundStyle(Theme.textTertiary)
+                } label: {
+                    Image(systemName: checkboxIcon)
+                        .foregroundStyle(checkboxColor)
+                        .font(.body)
                 }
+                .buttonStyle(.plain)
 
-                Spacer()
+                // Expand/collapse
+                Button { onToggleExpand() } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: result.category.icon)
+                            .foregroundStyle(Theme.accentBlue)
+                            .frame(width: 20)
 
-                Image(systemName: "chevron.right")
-                    .font(.caption)
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 4) {
+                                Text(result.category.name)
+                                    .font(.callout.bold())
+                                    .foregroundStyle(Theme.textPrimary)
+
+                                if result.category.warningMessage != nil {
+                                    Image(systemName: "exclamationmark.triangle.fill")
+                                        .foregroundStyle(.orange)
+                                        .font(.caption2)
+                                        .help(result.category.warningMessage!)
+                                }
+
+                                if result.instances.count > 1 {
+                                    Text("(\(result.instances.count))")
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.textTertiary)
+                                }
+                            }
+
+                            Text(result.category.description)
+                                .font(.caption2)
+                                .foregroundStyle(Theme.textTertiary)
+                                .lineLimit(1)
+                        }
+
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                    .font(.caption2)
                     .foregroundStyle(Theme.textTertiary)
 
-                Text(ByteFormatter.format(size))
+                Text(ByteFormatter.format(result.totalSize))
                     .font(.callout.bold().monospacedDigit())
-                    .foregroundStyle(sizeColor(size))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(
-                        Capsule()
-                            .fill(Theme.bgSurface)
-                    )
+                    .foregroundStyle(sizeColor(result.totalSize))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(Theme.bgSurface))
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
             .background(
                 RoundedRectangle(cornerRadius: 8)
                     .fill(isHovered ? Theme.bgSurface : Theme.bgElevated)
             )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            withAnimation(.easeInOut(duration: 0.15)) {
-                isHovered = hovering
+            .onHover { h in
+                withAnimation(.easeInOut(duration: 0.15)) { isHovered = h }
+            }
+
+            // Expanded instances
+            if isExpanded {
+                VStack(spacing: 1) {
+                    ForEach(result.instances) { instance in
+                        InstanceRow(
+                            instance: instance,
+                            isSelected: selectedIndices.contains(instance.id),
+                            onFocusSunburst: { onFocusSunburst(instance.id) },
+                            onNavigateToFolder: { onNavigateToFolder(instance.path) },
+                            onSelect: { onSelect(instance.id) }
+                        )
+                    }
+                }
+                .padding(.leading, 20)
+                .padding(.trailing, 4)
+                .padding(.vertical, 4)
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }
@@ -192,5 +320,78 @@ private struct CategoryRowView: View {
         if size >= 1_073_741_824  { return .orange }
         if size >= 104_857_600    { return Theme.textPrimary }
         return Theme.textSecondary
+    }
+}
+
+// MARK: - Instance Row — hover focuses sunburst, click selects
+
+private struct InstanceRow: View {
+    let instance: DetectedJunk
+    let isSelected: Bool
+    let onFocusSunburst: () -> Void
+    let onNavigateToFolder: () -> Void
+    let onSelect: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            // Checkbox
+            Button { onSelect() } label: {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(isSelected ? Theme.accentBlue : Theme.textTertiary)
+                    .font(.callout)
+            }
+            .buttonStyle(.plain)
+            .opacity(isSelected || isHovered ? 1 : 0.3)
+
+            // Instance info
+            HStack(spacing: 6) {
+                Image(systemName: "folder.fill")
+                    .foregroundStyle(Theme.accentBlue.opacity(0.7))
+                    .font(.caption)
+                    .frame(width: 14)
+
+                Text(instance.name)
+                    .font(.caption.bold())
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(1)
+
+                if let staleness = instance.staleness {
+                    Text(staleness)
+                        .font(.caption2.bold())
+                        .foregroundStyle(instance.isStale ? .orange : Theme.textTertiary)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(
+                            Capsule().fill(instance.isStale ? Color.orange.opacity(0.15) : Theme.bgSurface)
+                        )
+                }
+
+                Spacer()
+
+                Text(ByteFormatter.format(instance.size))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(Theme.textSecondary)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(
+            RoundedRectangle(cornerRadius: 4)
+                .fill(isSelected ? Theme.accentBlue.opacity(0.1) : (isHovered ? Theme.bgSurface.opacity(0.5) : .clear))
+        )
+        .onHover { hovering in
+            withAnimation(.easeInOut(duration: 0.15)) { isHovered = hovering }
+            // Hover-driven sunburst focus — the sunburst reacts as you scan the list
+            if hovering {
+                onFocusSunburst()
+            }
+        }
+        .contextMenu {
+            Button("Show in Folder Tree") { onNavigateToFolder() }
+            Divider()
+            Button(isSelected ? "Deselect" : "Select for Cleanup") { onSelect() }
+        }
     }
 }
