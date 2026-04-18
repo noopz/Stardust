@@ -2,7 +2,6 @@ import SwiftUI
 
 struct CleanupBar: View {
     @Environment(AppState.self) private var appState
-    @State private var showConfirmation = false
 
     var body: some View {
         if !appState.selectedIndices.isEmpty {
@@ -37,7 +36,7 @@ struct CleanupBar: View {
 
                 // Move to Trash
                 Button {
-                    showConfirmation = true
+                    appState.showTrashConfirmation = true
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "trash")
@@ -67,9 +66,6 @@ struct CleanupBar: View {
                 Theme.borderSubtle.frame(height: 1)
             }
             .transition(.move(edge: .bottom).combined(with: .opacity))
-            .sheet(isPresented: $showConfirmation) {
-                CleanupSheet()
-            }
         }
     }
 }

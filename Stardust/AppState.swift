@@ -20,6 +20,7 @@ final class AppState {
 
     // Selection for batch cleanup
     var selectedIndices: Set<Int> = []
+    var showTrashConfirmation = false
 
     // Track current scan root for path reconstruction
     var currentScanRoot: URL?

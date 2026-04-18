@@ -28,6 +28,9 @@ struct MainWindow: View {
             CleanupBar()
         }
         .background(Theme.bgDeepest)
+        .sheet(isPresented: Bindable(appState).showTrashConfirmation) {
+            CleanupSheet()
+        }
         .overlay {
             // Metrics overlay
             if appState.showMetricsOverlay {

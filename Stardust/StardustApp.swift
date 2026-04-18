@@ -22,7 +22,7 @@ struct StardustApp: App {
             CommandGroup(after: .pasteboard) {
                 Button("Move to Trash") {
                     if !appState.selectedIndices.isEmpty {
-                        appState.trashSelected()
+                        appState.showTrashConfirmation = true
                     }
                 }
                 .keyboardShortcut(.delete, modifiers: .command)
