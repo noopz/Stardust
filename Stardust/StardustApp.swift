@@ -18,6 +18,27 @@ struct StardustApp: App {
                 }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
             }
+
+            CommandGroup(after: .pasteboard) {
+                Button("Move to Trash") {
+                    if !appState.selectedIndices.isEmpty {
+                        appState.trashSelected()
+                    }
+                }
+                .keyboardShortcut(.delete, modifiers: .command)
+
+                Button("Go Back") {
+                    withAnimation(.spring(duration: 0.3)) {
+                        appState.drillUp()
+                    }
+                }
+                .keyboardShortcut(.escape, modifiers: [])
+
+                Button("Clear Selection") {
+                    appState.clearSelection()
+                }
+                .keyboardShortcut(.escape, modifiers: .command)
+            }
         }
     }
 }

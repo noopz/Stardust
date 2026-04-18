@@ -5,22 +5,27 @@ struct MainWindow: View {
     @State private var isSpinning = false
 
     var body: some View {
-        HStack(spacing: 0) {
-            // Sidebar
-            SidebarView()
-                .overlay(alignment: .trailing) {
-                    Theme.borderSubtle.frame(width: 1)
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                // Sidebar
+                SidebarView()
+                    .overlay(alignment: .trailing) {
+                        Theme.borderSubtle.frame(width: 1)
+                    }
+
+                // Content area: file list + sunburst
+                HSplitView {
+                    ContentTabView()
+                        .frame(minWidth: 280, idealWidth: 340, maxWidth: 420)
+
+                    sunburstPanel
+                        .frame(minWidth: 350)
+                        .layoutPriority(1)
                 }
-
-            // Content area: file list + sunburst
-            HSplitView {
-                ContentTabView()
-                    .frame(minWidth: 280, idealWidth: 340, maxWidth: 420)
-
-                sunburstPanel
-                    .frame(minWidth: 350)
-                    .layoutPriority(1)
             }
+
+            // Cleanup bar at bottom when items are selected
+            CleanupBar()
         }
         .background(Theme.bgDeepest)
         .overlay {

@@ -68,71 +68,12 @@ struct QuickCleanView: View {
     }
 
     private func categoryRow(_ category: JunkCategory, nodeIndex: Int, size: UInt64) -> some View {
-        Button {
+        CategoryRowView(category: category, size: size) {
             withAnimation(.spring(duration: 0.3)) {
                 appState.focusedNodeIndex = nodeIndex
                 appState.selectedTab = .folders
             }
-        } label: {
-            HStack(spacing: 12) {
-                // Icon
-                Image(systemName: category.icon)
-                    .foregroundStyle(Theme.accentBlue)
-                    .frame(width: 24)
-
-                // Info
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        Text(category.name)
-                            .font(.callout.bold())
-                            .foregroundStyle(Theme.textPrimary)
-
-                        if let warning = category.warningMessage {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.orange)
-                                .font(.caption)
-                                .help(warning)
-                        }
-                    }
-                    Text(category.description)
-                        .font(.caption)
-                        .foregroundStyle(Theme.textTertiary)
-                }
-
-                Spacer()
-
-                // Navigate hint
-                Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundStyle(Theme.textTertiary)
-
-                // Size
-                Text(ByteFormatter.format(size))
-                    .font(.callout.bold().monospacedDigit())
-                    .foregroundStyle(sizeColor(size))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(
-                        Capsule()
-                            .fill(Theme.bgSurface)
-                    )
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Theme.bgElevated)
-            )
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-    }
-
-    private func sizeColor(_ size: UInt64) -> Color {
-        if size >= 10_737_418_240 { return Theme.dangerRed }
-        if size >= 1_073_741_824  { return .orange }
-        if size >= 104_857_600    { return Theme.textPrimary }
-        return Theme.textSecondary
     }
 
     private var noScanState: some View {
@@ -177,5 +118,79 @@ struct QuickCleanView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// MARK: - Category Row with hover
+
+private struct CategoryRowView: View {
+    let category: JunkCategory
+    let size: UInt64
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: category.icon)
+                    .foregroundStyle(Theme.accentBlue)
+                    .frame(width: 24)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text(category.name)
+                            .font(.callout.bold())
+                            .foregroundStyle(Theme.textPrimary)
+
+                        if let warning = category.warningMessage {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                                .font(.caption)
+                                .help(warning)
+                        }
+                    }
+                    Text(category.description)
+                        .font(.caption)
+                        .foregroundStyle(Theme.textTertiary)
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(Theme.textTertiary)
+
+                Text(ByteFormatter.format(size))
+                    .font(.callout.bold().monospacedDigit())
+                    .foregroundStyle(sizeColor(size))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule()
+                            .fill(Theme.bgSurface)
+                    )
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(isHovered ? Theme.bgSurface : Theme.bgElevated)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(.easeInOut(duration: 0.15)) {
+                isHovered = hovering
+            }
+        }
+    }
+
+    private func sizeColor(_ size: UInt64) -> Color {
+        if size >= 10_737_418_240 { return Theme.dangerRed }
+        if size >= 1_073_741_824  { return .orange }
+        if size >= 104_857_600    { return Theme.textPrimary }
+        return Theme.textSecondary
     }
 }

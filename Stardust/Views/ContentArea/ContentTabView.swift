@@ -91,7 +91,9 @@ struct ContentTabView: View {
                             },
                             onRevealInFinder: { revealInFinder(childIdx) },
                             onCopyPath: { copyPath(childIdx) },
-                            onTrash: { trashItem(childIdx) }
+                            onTrash: { appState.trashItem(at: childIdx) },
+                            isSelected: appState.selectedIndices.contains(childIdx),
+                            onToggleSelect: { appState.toggleSelection(childIdx) }
                         )
                     }
                 }
@@ -120,7 +122,9 @@ struct ContentTabView: View {
                             onTap: nil,
                             onRevealInFinder: { revealInFinder(item.index) },
                             onCopyPath: { copyPath(item.index) },
-                            onTrash: { trashItem(item.index) }
+                            onTrash: { appState.trashItem(at: item.index) },
+                            isSelected: appState.selectedIndices.contains(item.index),
+                            onToggleSelect: { appState.toggleSelection(item.index) }
                         )
                     }
                 }
@@ -140,20 +144,6 @@ struct ContentTabView: View {
         guard let path = appState.fullPath(for: index) else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(path, forType: .string)
-    }
-
-    private func trashItem(_ index: Int) {
-        guard let path = appState.fullPath(for: index) else { return }
-        let url = URL(fileURLWithPath: path)
-        do {
-            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-            // Rescan to reflect changes
-            if let root = appState.currentScanRoot {
-                appState.rescan(root: root)
-            }
-        } catch {
-            Log.cleanup.error("Failed to trash: \(error.localizedDescription, privacy: .public)")
-        }
     }
 
     private var emptyState: some View {
@@ -182,11 +172,26 @@ struct FileRowView: View {
     let onRevealInFinder: () -> Void
     let onCopyPath: () -> Void
     var onTrash: (() -> Void)? = nil
+    var isSelected: Bool = false
+    var onToggleSelect: (() -> Void)? = nil
 
     @State private var isHovered = false
 
     var body: some View {
         HStack(spacing: 10) {
+            // Selection checkbox (visible on hover or when selected)
+            if onToggleSelect != nil {
+                Button {
+                    onToggleSelect?()
+                } label: {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(isSelected ? Theme.accentBlue : Theme.textTertiary)
+                        .font(.body)
+                }
+                .buttonStyle(.plain)
+                .opacity(isSelected || isHovered ? 1 : 0)
+            }
+
             // Tappable main content (drill-down)
             Button {
                 onTap?()
@@ -240,7 +245,7 @@ struct FileRowView: View {
         .padding(.vertical, 6)
         .background(
             RoundedRectangle(cornerRadius: 6)
-                .fill(isHovered ? Theme.bgSurface : Theme.bgElevated)
+                .fill(isSelected ? Theme.accentBlue.opacity(0.12) : (isHovered ? Theme.bgSurface : Theme.bgElevated))
         )
         .contentShape(Rectangle())
         .onHover { hovering in
@@ -276,19 +281,10 @@ struct FileRowView: View {
             Image(systemName: "folder.fill")
                 .foregroundStyle(Theme.accentBlue)
         } else {
-            let icon = Self.systemIcon(for: node.name)
-            Image(nsImage: icon)
+            Image(nsImage: IconCache.shared.icon(forFilename: node.name))
                 .resizable()
                 .aspectRatio(contentMode: .fit)
         }
-    }
-
-    private static func systemIcon(for filename: String) -> NSImage {
-        let ext = (filename as NSString).pathExtension
-        if !ext.isEmpty, let utType = UTType(filenameExtension: ext) {
-            return NSWorkspace.shared.icon(for: utType)
-        }
-        return NSWorkspace.shared.icon(for: .item)
     }
 
     private func sizePill(_ size: UInt64) -> some View {

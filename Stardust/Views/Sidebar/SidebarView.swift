@@ -98,27 +98,9 @@ struct SidebarView: View {
     }
 
     private func quickAccessItem(icon: String, name: String, url: URL) -> some View {
-        Button {
+        QuickAccessRow(icon: icon, name: name) {
             appState.startScan(root: url)
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: icon)
-                    .frame(width: 16)
-                    .foregroundStyle(Theme.accentBlue)
-                Text(name)
-                    .font(.callout)
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer()
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(Color.clear)
-            )
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -172,6 +154,43 @@ struct SidebarView: View {
         panel.message = "Choose a folder to scan"
         if panel.runModal() == .OK, let url = panel.url {
             appState.startScan(root: url)
+        }
+    }
+}
+
+// MARK: - Quick Access Row with hover
+
+private struct QuickAccessRow: View {
+    let icon: String
+    let name: String
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .frame(width: 16)
+                    .foregroundStyle(Theme.accentBlue)
+                Text(name)
+                    .font(.callout)
+                    .foregroundStyle(Theme.textPrimary)
+                Spacer()
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(isHovered ? Theme.bgHighlight : .clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(.easeInOut(duration: 0.15)) {
+                isHovered = hovering
+            }
         }
     }
 }

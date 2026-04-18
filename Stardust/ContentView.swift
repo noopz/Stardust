@@ -3,8 +3,24 @@ import SwiftUI
 struct ContentView: View {
     @Environment(AppState.self) private var appState
 
+    private var windowTitle: String {
+        switch appState.scanStatus {
+        case .idle:
+            return "Stardust"
+        case .scanning(let count, _, _):
+            return "Stardust — Scanning (\(count.formatted()) files)"
+        case .completed:
+            if let root = appState.tree.root {
+                let name = appState.currentScanRoot?.lastPathComponent ?? root.name
+                return "Stardust — \(name) (\(ByteFormatter.format(root.size)))"
+            }
+            return "Stardust"
+        }
+    }
+
     var body: some View {
         MainWindow()
+            .navigationTitle(windowTitle)
     }
 }
 

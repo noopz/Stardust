@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import os
 
 /// Root application state. Manages scan lifecycle and provides data to the UI.
 @Observable
@@ -16,6 +17,9 @@ final class AppState {
 
     // Currently viewed node in the sunburst
     var focusedNodeIndex: Int = 0
+
+    // Selection for batch cleanup
+    var selectedIndices: Set<Int> = []
 
     // Track current scan root for path reconstruction
     var currentScanRoot: URL?
@@ -100,6 +104,58 @@ final class AppState {
 
     func toggleMetricsOverlay() {
         showMetricsOverlay.toggle()
+    }
+
+    // MARK: - Selection
+
+    func toggleSelection(_ index: Int) {
+        if selectedIndices.contains(index) {
+            selectedIndices.remove(index)
+        } else {
+            selectedIndices.insert(index)
+        }
+    }
+
+    func clearSelection() {
+        selectedIndices.removeAll()
+    }
+
+    var selectedSize: UInt64 {
+        selectedIndices.reduce(0) { $0 + tree.nodes[$1].size }
+    }
+
+    // MARK: - Trash
+
+    func trashSelected() {
+        var trashedAny = false
+        for index in selectedIndices {
+            guard let path = fullPath(for: index) else { continue }
+            let url = URL(fileURLWithPath: path)
+            do {
+                try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+                trashedAny = true
+            } catch {
+                Log.cleanup.error("Failed to trash \(path, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        selectedIndices.removeAll()
+        if trashedAny, let root = currentScanRoot {
+            rescan(root: root)
+        }
+    }
+
+    func trashItem(at index: Int) {
+        guard let path = fullPath(for: index) else { return }
+        let url = URL(fileURLWithPath: path)
+        do {
+            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+            selectedIndices.remove(index)
+            if let root = currentScanRoot {
+                rescan(root: root)
+            }
+        } catch {
+            Log.cleanup.error("Failed to trash \(path, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     /// Navigate to a parent node, or back to tree root.
