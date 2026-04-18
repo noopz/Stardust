@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct QuickCleanView: View {
     @Environment(AppState.self) private var appState
@@ -323,7 +324,7 @@ private struct CategorySection: View {
     }
 }
 
-// MARK: - Instance Row — hover focuses sunburst, click selects
+// MARK: - Instance Row — click focuses sunburst, hover highlights
 
 private struct InstanceRow: View {
     let instance: DetectedJunk
@@ -333,6 +334,15 @@ private struct InstanceRow: View {
     let onSelect: () -> Void
 
     @State private var isHovered = false
+
+    /// Short display path: trim home dir prefix for readability
+    private var shortPath: String {
+        let home = NSHomeDirectory()
+        if instance.path.hasPrefix(home) {
+            return "~" + instance.path.dropFirst(home.count)
+        }
+        return instance.path
+    }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -345,35 +355,47 @@ private struct InstanceRow: View {
             .buttonStyle(.plain)
             .opacity(isSelected || isHovered ? 1 : 0.3)
 
-            // Instance info
-            HStack(spacing: 6) {
-                Image(systemName: "folder.fill")
-                    .foregroundStyle(Theme.accentBlue.opacity(0.7))
-                    .font(.caption)
-                    .frame(width: 14)
+            // Click to focus in sunburst
+            Button { onFocusSunburst() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "folder.fill")
+                        .foregroundStyle(Theme.accentBlue.opacity(0.7))
+                        .font(.caption)
+                        .frame(width: 14)
 
-                Text(instance.name)
-                    .font(.caption.bold())
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(instance.name)
+                            .font(.caption.bold())
+                            .foregroundStyle(Theme.textPrimary)
+                            .lineLimit(1)
 
-                if let staleness = instance.staleness {
-                    Text(staleness)
-                        .font(.caption2.bold())
-                        .foregroundStyle(instance.isStale ? .orange : Theme.textTertiary)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1)
-                        .background(
-                            Capsule().fill(instance.isStale ? Color.orange.opacity(0.15) : Theme.bgSurface)
-                        )
+                        Text(shortPath)
+                            .font(.caption2)
+                            .foregroundStyle(Theme.textTertiary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+
+                    if let staleness = instance.staleness {
+                        Text(staleness)
+                            .font(.caption2.bold())
+                            .foregroundStyle(instance.isStale ? .orange : Theme.textTertiary)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(
+                                Capsule().fill(instance.isStale ? Color.orange.opacity(0.15) : Theme.bgSurface)
+                            )
+                    }
+
+                    Spacer()
+
+                    Text(ByteFormatter.format(instance.size))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(Theme.textSecondary)
                 }
-
-                Spacer()
-
-                Text(ByteFormatter.format(instance.size))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(Theme.textSecondary)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
@@ -383,12 +405,11 @@ private struct InstanceRow: View {
         )
         .onHover { hovering in
             withAnimation(.easeInOut(duration: 0.15)) { isHovered = hovering }
-            // Hover-driven sunburst focus — the sunburst reacts as you scan the list
-            if hovering {
-                onFocusSunburst()
-            }
         }
         .contextMenu {
+            Button("Reveal in Finder") {
+                NSWorkspace.shared.selectFile(instance.path, inFileViewerRootedAtPath: "")
+            }
             Button("Show in Folder Tree") { onNavigateToFolder() }
             Divider()
             Button(isSelected ? "Deselect" : "Select for Cleanup") { onSelect() }

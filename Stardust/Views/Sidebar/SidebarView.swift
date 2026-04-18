@@ -49,12 +49,7 @@ struct SidebarView: View {
                     quickAccessItem(icon: "desktopcomputer", name: "Desktop", url: FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first!)
                     quickAccessItem(icon: "folder.fill", name: "Developer", url: URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Developer"))
 
-                    Divider()
-                        .overlay(Theme.borderSubtle)
-                        .padding(.vertical, 8)
-
-                    // Scan status
-                    scanStatusView
+                    // Scan status removed — shown in sunburst pane
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 8)
@@ -100,44 +95,6 @@ struct SidebarView: View {
     private func quickAccessItem(icon: String, name: String, url: URL) -> some View {
         QuickAccessRow(icon: icon, name: name) {
             appState.startScan(root: url)
-        }
-    }
-
-    @ViewBuilder
-    private var scanStatusView: some View {
-        switch appState.scanStatus {
-        case .idle:
-            EmptyView()
-        case .scanning(let count, _, let elapsed):
-            HStack(spacing: 8) {
-                ProgressView()
-                    .controlSize(.small)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Scanning... \(elapsed)")
-                        .font(.caption.bold())
-                        .foregroundStyle(Theme.textPrimary)
-                    Text("\(count.formatted()) files")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.textSecondary)
-                }
-            }
-            .padding(.horizontal, 8)
-        case .completed:
-            if let root = appState.tree.root {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(Theme.accentGreen)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Scan Complete")
-                            .font(.caption.bold())
-                            .foregroundStyle(Theme.textPrimary)
-                        Text(ByteFormatter.format(root.size))
-                            .font(.caption2)
-                            .foregroundStyle(Theme.textSecondary)
-                    }
-                }
-                .padding(.horizontal, 8)
-            }
         }
     }
 

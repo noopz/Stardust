@@ -11,11 +11,9 @@ struct JunkDetector {
         let category: JunkCategory
         let instances: [DetectedJunk]
         var totalSize: UInt64 { instances.reduce(0) { $0 + $1.size } }
-        /// The node index of the largest instance (for sunburst navigation)
         var primaryIndex: Int? { instances.max(by: { $0.size < $1.size })?.id }
     }
 
-    /// Run all detections and return categories that have matches, sorted by total size.
     func detect() -> [Result] {
         var results: [Result] = []
         for category in JunkCategories.all() {
@@ -38,9 +36,13 @@ struct JunkDetector {
 
     // MARK: - Fixed path detection
 
+    /// For fixed paths, show the CHILDREN of the matched directory as individual
+    /// instances so users can selectively delete (individual models, games, device
+    /// support versions, etc.) rather than seeing one opaque blob.
     private func detectFixed(paths: [String]) -> [DetectedJunk] {
         var found: [DetectedJunk] = []
         let rootPath = scanRoot.path
+
         for absPath in paths {
             guard absPath.hasPrefix(rootPath) else { continue }
             let relative = String(absPath.dropFirst(rootPath.count))
@@ -56,15 +58,35 @@ struct JunkDetector {
             let node = tree.nodes[idx]
             guard node.size > 0 else { continue }
 
-            let displayName = URL(fileURLWithPath: absPath).lastPathComponent
-            found.append(DetectedJunk(
-                id: idx,
-                name: displayName,
-                size: node.size,
-                path: absPath,
-                modDate: nil  // Skip filesystem stat for fixed paths — always relevant
-            ))
+            // If this directory has children, expose each child as a separate
+            // selectable instance so users get fine-grained control
+            if node.isDirectory, node.childCount > 0 {
+                let sortedChildren = tree.sortedChildren(of: idx)
+                for childIdx in sortedChildren {
+                    let child = tree.nodes[childIdx]
+                    guard child.size > 0 else { continue }
+                    let childPath = absPath + "/" + child.name
+                    found.append(DetectedJunk(
+                        id: childIdx,
+                        name: child.name,
+                        size: child.size,
+                        path: childPath,
+                        modDate: modificationDate(for: childPath)
+                    ))
+                }
+            } else {
+                // Leaf file or empty dir — show as-is
+                found.append(DetectedJunk(
+                    id: idx,
+                    name: URL(fileURLWithPath: absPath).lastPathComponent,
+                    size: node.size,
+                    path: absPath,
+                    modDate: nil
+                ))
+            }
         }
+
+        found.sort { $0.size > $1.size }
         return found
     }
 
@@ -75,37 +97,27 @@ struct JunkDetector {
         var found: [DetectedJunk] = []
         let rootDepth = tree.nodes[tree.rootIndex].depth
 
-        // Walk all directory nodes looking for name matches
         for (i, node) in tree.nodes.enumerated() {
             guard node.isDirectory else { continue }
             guard node.name == nameMatch else { continue }
             guard node.size > 0 else { continue }
 
-            // Depth limit relative to scan root
             let relativeDepth = node.depth - rootDepth
             if maxDepth > 0, relativeDepth > maxDepth { continue }
 
-            // Don't match if this is a child of another match of the same name
-            // (e.g. node_modules/foo/node_modules — skip nested ones)
             if isNestedMatch(index: i, nameMatch: nameMatch) { continue }
 
-            // Marker child check: verify the directory contains the expected marker
             if let marker = markerChild {
                 let childRange = tree.children(of: i)
                 let hasMarker = childRange.contains { tree.nodes[$0].name == marker }
                 if !hasMarker { continue }
             }
 
-            // Build full path for display
             let fullPath = buildFullPath(for: i)
 
-            // Get parent directory name for context (the project name)
-            let contextName: String
-            if node.parentIndex >= 0 {
-                contextName = tree.nodes[node.parentIndex].name
-            } else {
-                contextName = nameMatch
-            }
+            // Build a meaningful context name from the path — show the project
+            // folder name (parent) and grandparent for disambiguation
+            let contextName = buildContextName(for: i)
 
             let modDate = modificationDate(for: fullPath)
             found.append(DetectedJunk(
@@ -117,24 +129,46 @@ struct JunkDetector {
             ))
         }
 
-        // Sort by size descending
         found.sort { $0.size > $1.size }
         return found
     }
 
-    /// Check if an ancestor is also a match (nested node_modules etc.)
+    /// Build a context name by walking up the tree to find the project root.
+    /// e.g. for node_modules in ~/projects/myapp/node_modules → "myapp"
+    /// For deeper nesting like ~/projects/myapp/packages/web/node_modules → "myapp/packages/web"
+    private func buildContextName(for index: Int) -> String {
+        let node = tree.nodes[index]
+        guard node.parentIndex >= 0 else { return node.name }
+
+        let parent = tree.nodes[node.parentIndex]
+        // If parent is close to root (depth <= rootDepth + 2), just use parent name
+        let rootDepth = tree.nodes[tree.rootIndex].depth
+        if parent.depth <= rootDepth + 2 {
+            return parent.name
+        }
+
+        // Walk up to build a short relative path from a recognizable ancestor
+        var components: [String] = []
+        var current = node.parentIndex
+        let maxComponents = 3
+        while current >= 0, components.count < maxComponents {
+            let n = tree.nodes[current]
+            if n.depth <= rootDepth { break }
+            components.insert(n.name, at: 0)
+            current = n.parentIndex
+        }
+        return components.joined(separator: "/")
+    }
+
     private func isNestedMatch(index: Int, nameMatch: String) -> Bool {
         var current = tree.nodes[index].parentIndex
         while current >= 0 {
-            if tree.nodes[current].name == nameMatch {
-                return true
-            }
+            if tree.nodes[current].name == nameMatch { return true }
             current = tree.nodes[current].parentIndex
         }
         return false
     }
 
-    /// Build full filesystem path for a node index.
     private func buildFullPath(for index: Int) -> String {
         let treePath = tree.path(to: index)
         let rootName = tree.nodes[tree.rootIndex].name
@@ -145,7 +179,6 @@ struct JunkDetector {
         return scanRoot.path
     }
 
-    /// Get modification date for a path (best-effort, nil on failure).
     private func modificationDate(for path: String) -> Date? {
         try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date
     }
