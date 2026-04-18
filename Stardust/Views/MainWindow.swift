@@ -14,13 +14,12 @@ struct MainWindow: View {
 
             // Content area: file list + sunburst
             HSplitView {
-                // Left: file list with tabs
                 ContentTabView()
-                    .frame(minWidth: 300)
+                    .frame(minWidth: 280, idealWidth: 340, maxWidth: 420)
 
-                // Right: sunburst chart
                 sunburstPanel
-                    .frame(minWidth: 300)
+                    .frame(minWidth: 350)
+                    .layoutPriority(1)
             }
         }
         .background(Theme.bgDeepest)
@@ -45,16 +44,25 @@ struct MainWindow: View {
     @ViewBuilder
     private var sunburstPanel: some View {
         VStack(spacing: 0) {
-            // Breadcrumb bar when we have a tree
-            if appState.tree.nodeCount > 0, case .completed = appState.scanStatus {
-                BreadcrumbBar(
-                    breadcrumbs: appState.breadcrumbs,
-                    onNavigate: { index in
-                        withAnimation(.spring(duration: 0.3)) {
-                            appState.focusedNodeIndex = index
+            // Breadcrumb header — matches ContentTabView header height
+            HStack(spacing: 0) {
+                if appState.tree.nodeCount > 0, case .completed = appState.scanStatus {
+                    BreadcrumbBar(
+                        breadcrumbs: appState.breadcrumbs,
+                        onNavigate: { index in
+                            withAnimation(.spring(duration: 0.3)) {
+                                appState.focusedNodeIndex = index
+                            }
                         }
-                    }
-                )
+                    )
+                } else {
+                    Spacer()
+                }
+            }
+            .frame(height: 36)
+            .background(Theme.bgBase)
+            .overlay(alignment: .bottom) {
+                Theme.borderSubtle.frame(height: 1)
             }
 
             ZStack {

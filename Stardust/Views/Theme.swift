@@ -24,7 +24,7 @@ enum Theme {
 
     // MARK: - Sunburst
     /// Brightness multiplier per depth level (deeper = darker)
-    static let depthBrightnessFalloff: Double = 0.72
+    static let depthBrightnessFalloff: Double = 0.78
     /// Minimum angle in radians to render a segment
     static let minSegmentAngle: Double = 0.008 // ~0.5 degrees
 
@@ -46,8 +46,8 @@ enum Theme {
         let brightness = pow(depthBrightnessFalloff, Double(depth))
         return Color(
             hue: hue,
-            saturation: 0.65,
-            brightness: 0.85 * brightness
+            saturation: 0.75,
+            brightness: 0.92 * brightness
         )
     }
 }

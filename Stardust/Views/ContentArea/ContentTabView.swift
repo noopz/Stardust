@@ -3,10 +3,24 @@ import AppKit
 import UniformTypeIdentifiers
 import os
 
-enum ContentTab: String, CaseIterable {
-    case folders = "Folders Outline"
-    case biggest = "Biggest Files"
-    case quickClean = "Space Reclaimers"
+enum ContentTab: CaseIterable {
+    case folders, biggest, quickClean
+
+    var label: String {
+        switch self {
+        case .folders: "Folders"
+        case .biggest: "Biggest"
+        case .quickClean: "Reclaimers"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .folders: "folder"
+        case .biggest: "arrow.up.doc"
+        case .quickClean: "sparkles"
+        }
+    }
 }
 
 struct ContentTabView: View {
@@ -14,23 +28,27 @@ struct ContentTabView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Tab bar
-            HStack(spacing: 0) {
-                ForEach(ContentTab.allCases, id: \.self) { tab in
-                    tabButton(tab)
+            // Header bar — matches breadcrumb bar height in sunburst panel
+            HStack(spacing: 8) {
+                Picker("", selection: Bindable(appState).selectedTab) {
+                    ForEach(ContentTab.allCases, id: \.self) { tab in
+                        Label(tab.label, systemImage: tab.icon)
+                            .tag(tab)
+                    }
                 }
-                Spacer()
+                .pickerStyle(.segmented)
+                .labelsHidden()
 
                 if let root = appState.tree.root {
                     Text(ByteFormatter.format(root.size))
-                        .font(.callout.bold())
-                        .foregroundStyle(Theme.textSecondary)
-                        .padding(.trailing, 12)
+                        .font(.system(.callout, design: .rounded, weight: .bold).monospacedDigit())
+                        .foregroundStyle(Theme.accentBlue)
+                        .fixedSize()
                 }
             }
-            .padding(.horizontal, 4)
-            .padding(.vertical, 6)
-            .background(Theme.bgElevated)
+            .padding(.horizontal, 10)
+            .frame(height: 36)
+            .background(Theme.bgBase)
             .overlay(alignment: .bottom) {
                 Theme.borderSubtle.frame(height: 1)
             }
@@ -45,23 +63,7 @@ struct ContentTabView: View {
                 QuickCleanView()
             }
         }
-    }
-
-    private func tabButton(_ tab: ContentTab) -> some View {
-        Button {
-            appState.selectedTab = tab
-        } label: {
-            Text(tab.rawValue)
-                .font(.callout.bold())
-                .foregroundStyle(appState.selectedTab == tab ? Theme.textPrimary : Theme.textTertiary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(appState.selectedTab == tab ? Theme.bgHighlight : .clear)
-                )
-        }
-        .buttonStyle(.plain)
+        .background(Theme.bgElevated)
     }
 
     @ViewBuilder

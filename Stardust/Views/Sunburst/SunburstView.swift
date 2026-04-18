@@ -149,63 +149,59 @@ struct SunburstView: View {
     private func drawSegments(context: GraphicsContext, center: CGPoint, segments: [ArcSegment]) {
         for segment in segments {
             let isHovered = hoveredSegment?.id == segment.id
+            let path = arcPath(segment: segment, center: center)
 
-            // 1. Outer glow
+            // 1. Hover glow — only on hover, sharp and bright
             if isHovered {
                 var glowContext = context
-                glowContext.addFilter(.blur(radius: 12))
+                glowContext.addFilter(.blur(radius: 10))
                 glowContext.fill(
-                    arcPath(segment: segment, center: center, inflate: 2),
-                    with: .color(segment.color.opacity(0.5))
+                    arcPath(segment: segment, center: center, inflate: 4),
+                    with: .color(segment.color.opacity(0.7))
                 )
             }
 
-            // 2. Gradient fill
-            let innerColor = segment.color
-            let outerColor = Color(
-                hue: 0, saturation: 0, brightness: 0,
-                opacity: 0.3
+            // 2. Solid vibrant fill with subtle inner-to-outer gradient
+            let midAngleScreen = CGFloat(segment.midAngle) - .pi / 2
+            let innerPt = CGPoint(
+                x: center.x + cos(midAngleScreen) * segment.innerRadius,
+                y: center.y + sin(midAngleScreen) * segment.innerRadius
             )
-
-            // Draw the filled arc
-            let path = arcPath(segment: segment, center: center)
-            context.fill(path, with: .color(isHovered ? segment.color.opacity(0.9) : segment.color))
-
-            // 3. Darken outer edge for depth effect
-            var darkContext = context
-            darkContext.opacity = 0.25
-            let darkPath = arcPath(segment: segment, center: center)
-            darkContext.fill(darkPath, with: .linearGradient(
-                Gradient(colors: [.clear, .black]),
-                startPoint: center,
-                endPoint: CGPoint(
-                    x: center.x + cos(segment.midAngle - .pi / 2) * segment.outerRadius,
-                    y: center.y + sin(segment.midAngle - .pi / 2) * segment.outerRadius
-                )
+            let outerPt = CGPoint(
+                x: center.x + cos(midAngleScreen) * segment.outerRadius,
+                y: center.y + sin(midAngleScreen) * segment.outerRadius
+            )
+            context.fill(path, with: .linearGradient(
+                Gradient(colors: [
+                    isHovered ? segment.color : segment.color,
+                    segment.color.opacity(isHovered ? 0.9 : 0.78)
+                ]),
+                startPoint: innerPt,
+                endPoint: outerPt
             ))
 
-            // 4. Inner edge highlight
-            let innerArcPath = innerEdgePath(segment: segment, center: center)
-            context.stroke(innerArcPath, with: .color(.white.opacity(isHovered ? 0.35 : 0.15)), lineWidth: 1)
-
-            // Gap between segments — draw thin dark border
-            context.stroke(path, with: .color(Theme.bgDeepest), lineWidth: 1)
+            // 3. Inner edge highlight — crisp white bevel
+            let innerArc = innerEdgePath(segment: segment, center: center)
+            context.stroke(innerArc, with: .color(.white.opacity(isHovered ? 0.45 : 0.18)), lineWidth: 0.5)
         }
     }
 
     private func arcPath(segment: ArcSegment, center: CGPoint, inflate: CGFloat = 0) -> Path {
-        Path { path in
-            let innerR = segment.innerRadius - inflate
-            let outerR = segment.outerRadius + inflate
-            let start = segment.startAngle - .pi / 2  // rotate so 0 is top
-            let end = segment.endAngle - .pi / 2
+        // Small angular/radial inset creates natural gaps between segments
+        let gap: Double = inflate > 0 ? 0 : 0.003
+        let radialInset: CGFloat = inflate > 0 ? 0 : 0.5
+        let innerR = segment.innerRadius - inflate + radialInset
+        let outerR = segment.outerRadius + inflate - radialInset
+        let start = segment.startAngle + gap - .pi / 2
+        let end = segment.endAngle - gap - .pi / 2
 
-            // Outer arc
-            path.addArc(center: center, radius: outerR, startAngle: .radians(start), endAngle: .radians(end), clockwise: false)
-            // Inner arc (reverse direction)
-            path.addArc(center: center, radius: innerR, startAngle: .radians(end), endAngle: .radians(start), clockwise: true)
-            path.closeSubpath()
-        }
+        var path = Path()
+        guard end > start else { return path }
+
+        path.addArc(center: center, radius: outerR, startAngle: .radians(start), endAngle: .radians(end), clockwise: false)
+        path.addArc(center: center, radius: innerR, startAngle: .radians(end), endAngle: .radians(start), clockwise: true)
+        path.closeSubpath()
+        return path
     }
 
     private func innerEdgePath(segment: ArcSegment, center: CGPoint) -> Path {
@@ -213,6 +209,14 @@ struct SunburstView: View {
             let start = segment.startAngle - .pi / 2
             let end = segment.endAngle - .pi / 2
             path.addArc(center: center, radius: segment.innerRadius, startAngle: .radians(start), endAngle: .radians(end), clockwise: false)
+        }
+    }
+
+    private func outerEdgePath(segment: ArcSegment, center: CGPoint) -> Path {
+        Path { path in
+            let start = segment.startAngle - .pi / 2
+            let end = segment.endAngle - .pi / 2
+            path.addArc(center: center, radius: segment.outerRadius, startAngle: .radians(start), endAngle: .radians(end), clockwise: false)
         }
     }
 }

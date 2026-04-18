@@ -29,12 +29,7 @@ struct BreadcrumbBar: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 8)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.bgElevated)
-        .overlay(alignment: .bottom) {
-            Theme.borderSubtle.frame(height: 1)
-        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 }
