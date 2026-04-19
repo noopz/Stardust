@@ -25,6 +25,13 @@ final class AppState {
     // Track current scan root for path reconstruction
     var currentScanRoot: URL?
 
+    // Incremented when nodes are removed from the tree (trash operations)
+    // so views holding stale snapshots know to refresh
+    var treeVersion: Int = 0
+
+    // Track trash failures for user feedback
+    var trashErrors: [(name: String, error: String)] = []
+
     // Cache completed scans so switching doesn't lose progress
     private var scanCache: [URL: CachedScan] = [:]
 
@@ -78,7 +85,8 @@ final class AppState {
                 case .progress(let count, _, let path):
                     let elapsed = metricsSnapshot.elapsed.formatted
                     scanStatus = .scanning(filesScanned: count, currentPath: path, elapsed: elapsed)
-                case .completed(let completedTree):
+                case .completed(var completedTree):
+                    completedTree.buildAllLookups()
                     tree = completedTree
                     scanStatus = .completed
                     stopMetricsPolling()
@@ -122,26 +130,39 @@ final class AppState {
     }
 
     var selectedSize: UInt64 {
-        selectedIndices.reduce(0) { $0 + tree.nodes[$1].size }
+        selectedIndices.reduce(0) { total, idx in
+            guard idx < tree.nodeCount else { return total }
+            return total + tree.nodes[idx].size
+        }
     }
 
     // MARK: - Trash
 
     func trashSelected() {
-        var trashedAny = false
+        var trashedIndices: [Int] = []
+        var errors: [(name: String, error: String)] = []
         for index in selectedIndices {
             guard let path = fullPath(for: index) else { continue }
             let url = URL(fileURLWithPath: path)
             do {
                 try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-                trashedAny = true
+                trashedIndices.append(index)
             } catch {
+                let name = tree.nodes[index].name
+                errors.append((name: name, error: error.localizedDescription))
                 Log.cleanup.error("Failed to trash \(path, privacy: .public): \(error.localizedDescription, privacy: .public)")
             }
         }
         selectedIndices.removeAll()
-        if trashedAny, let root = currentScanRoot {
-            rescan(root: root)
+        trashErrors = errors
+        // Remove trashed nodes deepest-first so ancestor size subtraction is correct
+        // when both a parent and child were selected
+        trashedIndices.sort { tree.nodes[$0].depth > tree.nodes[$1].depth }
+        for index in trashedIndices {
+            tree.removeNode(at: index)
+        }
+        if !trashedIndices.isEmpty {
+            treeVersion += 1
         }
     }
 
@@ -151,9 +172,8 @@ final class AppState {
         do {
             try FileManager.default.trashItem(at: url, resultingItemURL: nil)
             selectedIndices.remove(index)
-            if let root = currentScanRoot {
-                rescan(root: root)
-            }
+            tree.removeNode(at: index)
+            treeVersion += 1
         } catch {
             Log.cleanup.error("Failed to trash \(path, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }

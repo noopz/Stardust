@@ -93,7 +93,8 @@ struct ContentTabView: View {
                             onCopyPath: { copyPath(childIdx) },
                             onTrash: { appState.trashItem(at: childIdx) },
                             isSelected: appState.selectedIndices.contains(childIdx),
-                            onToggleSelect: { appState.toggleSelection(childIdx) }
+                            onToggleSelect: { appState.toggleSelection(childIdx) },
+                            badge: PathClassifier.classify(appState.fullPath(for: childIdx) ?? "")
                         )
                     }
                 }
@@ -124,7 +125,8 @@ struct ContentTabView: View {
                             onCopyPath: { copyPath(item.index) },
                             onTrash: { appState.trashItem(at: item.index) },
                             isSelected: appState.selectedIndices.contains(item.index),
-                            onToggleSelect: { appState.toggleSelection(item.index) }
+                            onToggleSelect: { appState.toggleSelection(item.index) },
+                            badge: PathClassifier.classify(path)
                         )
                     }
                 }
@@ -174,6 +176,7 @@ struct FileRowView: View {
     var onTrash: (() -> Void)? = nil
     var isSelected: Bool = false
     var onToggleSelect: (() -> Void)? = nil
+    var badge: PathBadge = .none
 
     @State private var isHovered = false
 
@@ -201,10 +204,27 @@ struct FileRowView: View {
                         .frame(width: 20, height: 20)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(node.name)
-                            .font(.callout)
-                            .foregroundStyle(Theme.textPrimary)
-                            .lineLimit(1)
+                        HStack(spacing: 5) {
+                            Text(node.name)
+                                .font(.callout)
+                                .foregroundStyle(badge == .system ? Theme.textTertiary : Theme.textPrimary)
+                                .lineLimit(1)
+
+                            if badge != .none {
+                                Text(badge.label)
+                                    .font(.caption2.bold())
+                                    .foregroundStyle(badge == .system ? Theme.textTertiary : Theme.accentGreen)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(
+                                        Capsule().fill(
+                                            badge == .system
+                                                ? Theme.bgHighlight
+                                                : Theme.accentGreen.opacity(0.15)
+                                        )
+                                    )
+                            }
+                        }
 
                         if let subtitle {
                             Text(subtitle)

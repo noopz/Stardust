@@ -4,6 +4,7 @@ struct SidebarView: View {
     @Environment(AppState.self) private var appState
     @State private var volumes: [VolumeInfo] = []
     @State private var selectedVolume: URL?
+    @State private var refreshTimer: Timer?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -81,6 +82,16 @@ struct SidebarView: View {
         .background(Theme.bgBase)
         .onAppear {
             volumes = VolumeService.mountedVolumes()
+            // Refresh volume free space every 5 seconds
+            refreshTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
+                Task { @MainActor in
+                    volumes = VolumeService.mountedVolumes()
+                }
+            }
+        }
+        .onDisappear {
+            refreshTimer?.invalidate()
+            refreshTimer = nil
         }
     }
 

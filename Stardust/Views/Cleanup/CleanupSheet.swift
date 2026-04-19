@@ -73,7 +73,9 @@ struct CleanupSheet: View {
 
                 Button {
                     appState.trashSelected()
-                    dismiss()
+                    if appState.trashErrors.isEmpty {
+                        dismiss()
+                    }
                 } label: {
                     Text("Move to Trash")
                         .foregroundStyle(.white)
@@ -86,6 +88,49 @@ struct CleanupSheet: View {
             }
             .padding(.top, 16)
             .padding(.bottom, 20)
+
+            // Show errors from failed trash operations
+            if !appState.trashErrors.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        Text("\(appState.trashErrors.count) item\(appState.trashErrors.count == 1 ? "" : "s") could not be moved to Trash")
+                            .font(.callout.bold())
+                            .foregroundStyle(Theme.textPrimary)
+                    }
+
+                    ForEach(appState.trashErrors.prefix(5), id: \.name) { err in
+                        HStack(spacing: 4) {
+                            Text(err.name)
+                                .font(.caption.bold())
+                                .foregroundStyle(Theme.textSecondary)
+                            Text("— \(err.error)")
+                                .font(.caption)
+                                .foregroundStyle(Theme.textTertiary)
+                        }
+                        .lineLimit(1)
+                    }
+
+                    if appState.trashErrors.count > 5 {
+                        Text("and \(appState.trashErrors.count - 5) more...")
+                            .font(.caption)
+                            .foregroundStyle(Theme.textTertiary)
+                    }
+
+                    Button("Dismiss") {
+                        appState.trashErrors = []
+                        dismiss()
+                    }
+                    .font(.callout)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.top, 4)
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.1)))
+                .padding(.horizontal, 20)
+                .padding(.bottom, 16)
+            }
         }
         .frame(width: 420)
         .background(Theme.bgElevated)
