@@ -4,11 +4,19 @@ import SwiftUI
 struct StardustApp: App {
     @State private var appState = AppState()
 
+    /// Pass `--demo` as a launch argument (Xcode scheme or CLI) to use fake data.
+    static let isDemo = CommandLine.arguments.contains("--demo")
+
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environment(appState)
                 .preferredColorScheme(.dark)
+                .onAppear {
+                    if Self.isDemo {
+                        DemoData.populate(appState)
+                    }
+                }
         }
         .defaultSize(width: 1200, height: 800)
         .commands {

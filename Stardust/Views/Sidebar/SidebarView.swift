@@ -44,11 +44,20 @@ struct SidebarView: View {
 
                     sectionHeader("Quick Access")
 
-                    quickAccessItem(icon: "house.fill", name: "Home", url: URL(fileURLWithPath: NSHomeDirectory()))
-                    quickAccessItem(icon: "arrow.down.circle.fill", name: "Downloads", url: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!)
-                    quickAccessItem(icon: "doc.fill", name: "Documents", url: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!)
-                    quickAccessItem(icon: "desktopcomputer", name: "Desktop", url: FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first!)
-                    quickAccessItem(icon: "folder.fill", name: "Developer", url: URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Developer"))
+                    if StardustApp.isDemo {
+                        let fakeHome = URL(fileURLWithPath: "/Users/alex")
+                        quickAccessItem(icon: "house.fill", name: "Home", url: fakeHome)
+                        quickAccessItem(icon: "arrow.down.circle.fill", name: "Downloads", url: fakeHome.appendingPathComponent("Downloads"))
+                        quickAccessItem(icon: "doc.fill", name: "Documents", url: fakeHome.appendingPathComponent("Documents"))
+                        quickAccessItem(icon: "desktopcomputer", name: "Desktop", url: fakeHome.appendingPathComponent("Desktop"))
+                        quickAccessItem(icon: "folder.fill", name: "Developer", url: fakeHome.appendingPathComponent("Library/Developer"))
+                    } else {
+                        quickAccessItem(icon: "house.fill", name: "Home", url: URL(fileURLWithPath: NSHomeDirectory()))
+                        quickAccessItem(icon: "arrow.down.circle.fill", name: "Downloads", url: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!)
+                        quickAccessItem(icon: "doc.fill", name: "Documents", url: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!)
+                        quickAccessItem(icon: "desktopcomputer", name: "Desktop", url: FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first!)
+                        quickAccessItem(icon: "folder.fill", name: "Developer", url: URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Developer"))
+                    }
 
                     // Scan status removed — shown in sunburst pane
                 }
@@ -81,11 +90,15 @@ struct SidebarView: View {
         .frame(width: Theme.sidebarWidth)
         .background(Theme.bgBase)
         .onAppear {
-            volumes = VolumeService.mountedVolumes()
-            // Refresh volume free space every 5 seconds
-            refreshTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
-                Task { @MainActor in
-                    volumes = VolumeService.mountedVolumes()
+            if StardustApp.isDemo {
+                volumes = DemoData.volumes()
+            } else {
+                volumes = VolumeService.mountedVolumes()
+                // Refresh volume free space every 5 seconds
+                refreshTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
+                    Task { @MainActor in
+                        volumes = VolumeService.mountedVolumes()
+                    }
                 }
             }
         }

@@ -409,7 +409,7 @@ private struct InstanceRow: View {
 
     /// Short display path: trim home dir prefix for readability
     private var shortPath: String {
-        let home = NSHomeDirectory()
+        let home = StardustApp.isDemo ? "/Users/alex" : NSHomeDirectory()
         if instance.path.hasPrefix(home) {
             return "~" + instance.path.dropFirst(home.count)
         }
